@@ -1,0 +1,31 @@
+# SSH Server Inventory
+#
+# Authentication types:
+#   SSH_Key - authenticate using an SSH private key
+#   SSH_Pass - authenticate using an SSH password
+#
+# Domain:
+#   Use "none" when the server has no associated domain.
+#
+# IMPORTANT:
+# Never store private key contents or passwords in this file.
+
+servers:
+
+  server1:
+    Tag: Germany
+    IPv4: 100.64.0.1
+    Port: 22
+    Auth_type: SSH_Key
+    SSH_Key: ~/.ssh/id_ed25519
+    Group: Website
+    Domain: miunlock.su
+
+  server2:
+    Tag: Example
+    IPv4: 100.64.0.2
+    Port: 22
+    Auth_type: SSH_Key
+    SSH_Key: ~/.ssh/id_ed25519
+    Group: Test
+    Domain: none

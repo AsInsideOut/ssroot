@@ -1,6 +1,6 @@
 ---
 name: ssroot
-description: Connect to and manage Linux servers through SSH using servers.yaml. Servers are selected by Tag, and listening ports are checked immediately after connection.
+description: Connect to and manage Linux servers through SSH using servers.yaml. Servers are selected by Tag, SSH keys may use the user's ssh-agent, and listening ports are checked immediately after connection.
 ---
 
 # SSH Server Management Skill
@@ -8,6 +8,16 @@ description: Connect to and manage Linux servers through SSH using servers.yaml.
 This skill allows the agent to connect to and manage remote Linux servers through SSH using the server definitions stored in `servers.yaml`.
 
 The agent must use `servers.yaml` as the source of truth for server connection information.
+
+## Skill files and server inventory
+
+The server inventory is located in the **same directory as this SKILL.md**:
+
+```text
+<skill-directory>/servers.yaml
+```
+
+Load that file directly. Do not recursively search the user's home directory or entire disk for unrelated `servers.yaml` files.
 
 ## Server selection
 
@@ -52,9 +62,48 @@ Never store private key contents or passwords in `servers.yaml`.
 
 Use the exact `IPv4`, `Port`, and authentication configuration from the matching server entry. Do not invent a username, address, port, authentication method, or key.
 
-For key authentication, use the configured `SSH_Key` path.
+For key authentication, use the configured `SSH_Key` path exactly.
 
-For password authentication, obtain the password through a secure mechanism when necessary. Never print, log, or save it.
+### SSH agent and passphrase-protected keys
+
+A configured SSH private key may be protected by a passphrase. In that case, prefer the user's local `ssh-agent` for non-interactive SSH operations.
+
+The agent may be checked with:
+
+```powershell
+ssh-add -l
+```
+
+If the configured key is not loaded into the agent, do **not** generate a new key and do not ask the user to put the passphrase into `servers.yaml`.
+
+If the user explicitly asks to configure the SSH agent, the user may load the existing key themselves:
+
+```powershell
+ssh-add "$env:USERPROFILE\\.ssh\\id_ed25519"
+```
+
+The agent stores the unlocked key for SSH use. The skill must never receive, store, print, log, or transmit the passphrase.
+
+### SSH key safety
+
+**NEVER automatically run `ssh-keygen`.**
+
+Do not:
+
+- generate a new SSH key as an authentication fallback;
+- replace an existing SSH key;
+- overwrite an existing SSH key;
+- rotate an SSH key;
+- remove an existing SSH key;
+- change the configured `SSH_Key` path;
+
+unless the user explicitly requests that exact operation.
+
+If authentication with the configured key fails, diagnose the authentication problem and report it. Do not silently create another key.
+
+If a passphrase-protected key cannot be used because no usable `ssh-agent` is available, stop and report that the user needs to unlock the existing key through their local SSH agent. Do not attempt to create another key.
+
+### SSH command behavior
 
 Use a reasonable timeout, for example:
 
@@ -62,7 +111,13 @@ Use a reasonable timeout, for example:
 ssh -o ConnectTimeout=10
 ```
 
+When the configured key is available through `ssh-agent`, non-interactive SSH commands may use `BatchMode=yes`.
+
+Do not use `BatchMode=yes` when the user explicitly asks for an interactive SSH session that requires user input.
+
 Do not retry indefinitely.
+
+For password authentication, obtain the password through a secure interactive mechanism when necessary. Never print, log, save, or place it in command arguments.
 
 ## Mandatory initial inspection
 
@@ -339,7 +394,7 @@ shutdown
 poweroff
 ```
 
-Also require confirmation for database destruction, firewall changes, SSH access changes, Docker volume deletion, destructive Git operations, and other irreversible actions.
+Also require confirmation for database destruction, firewall changes, SSH access changes, Docker volume deletion, destructive Git operations, SSH key replacement/rotation, and other irreversible actions.
 
 ## Reboot policy
 
@@ -458,6 +513,7 @@ Never expose or save:
 
 - SSH private keys
 - SSH passwords
+- SSH key passphrases
 - API tokens
 - `.env` secrets
 - database passwords
@@ -493,7 +549,7 @@ Current status:
 Warnings:
 ```
 
-Never include credentials or private keys.
+Never include credentials, passphrases, or private keys.
 
 ## Core workflow
 
@@ -502,7 +558,11 @@ Always follow this general workflow:
 ```text
 FIND TAG
 ↓
+LOAD SERVERS.YAML FROM SKILL DIRECTORY
+↓
 CONNECT THROUGH SSH
+↓
+USE EXISTING SSH KEY / SSH-AGENT WHEN CONFIGURED
 ↓
 VERIFY SERVER IDENTITY
 ↓
